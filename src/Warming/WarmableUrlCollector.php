@@ -5,9 +5,14 @@ declare(strict_types=1);
 namespace Rias\CraftStaticCache\Warming;
 
 use CraftCms\Cms\Entry\Elements\Entry;
+use CraftCms\Cms\Field\Matrix;
+use CraftCms\Cms\Section\Data\Section;
 use CraftCms\Cms\Site\Data\Site;
+use CraftCms\Cms\Support\Facades\Fields;
+use CraftCms\Cms\Support\Facades\Sections;
 use CraftCms\Cms\Support\Facades\Sites;
 use CraftCms\Cms\Support\Url;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Config;
@@ -20,6 +25,8 @@ use Uri\Rfc3986\Uri;
 
 readonly class WarmableUrlCollector
 {
+    private const int PageSize = 100;
+
     public function __construct(
         private Configuration $config,
         private RoutePatternMatcher $patterns,
@@ -71,35 +78,69 @@ readonly class WarmableUrlCollector
     }
 
     /**
+     * Live entry URLs, loaded a page at a time.
+     *
+     * Each site is queried on its own, so paging by element ID sees one row per entry. Entries in sections or Matrix
+     * fields without a template or route on that site are skipped, as their URLs return 404.
+     *
      * @param  Collection<int, Site>  $sites
-     * @return list<string>
+     * @return iterable<string>
      */
-    private function entryUrls(Collection $sites): array
+    private function entryUrls(Collection $sites): iterable
     {
-        if ($sites->isEmpty()) {
-            return [];
-        }
+        $sections = Sections::getAllSections();
+        $matrixFields = Fields::getFieldsByType(Matrix::class);
 
-        /** @var iterable<Entry> $entries */
-        $entries = Entry::find()
-            ->site('*')
-            ->status('live')
-            ->uri(':notempty:')
-            ->drafts(false)
-            ->provisionalDrafts(false)
-            ->get();
+        foreach ($sites as $site) {
+            $sectionIds = $sections
+                ->reject(static function (Section $section) use ($site): bool {
+                    $settings = $section->getSiteSettings()[(int) $site->id] ?? null;
 
-        $urls = [];
+                    return $settings?->hasUrls === true && ($settings->template || $settings->route);
+                })
+                ->pluck('id')
+                ->all();
+            $fieldIds = $matrixFields
+                ->reject(
+                    static fn (Matrix $field): bool => (bool) (
+                        $field->siteSettings[(string) $site->uid]['template'] ?? null
+                        ?: $field->siteSettings[(string) $site->uid]['route'] ?? null
+                    ),
+                )
+                ->pluck('id')
+                ->all();
 
-        foreach ($entries as $entry) {
-            $url = $entry->getUrl();
+            $entries = Entry::find()
+                ->siteId($site->id)
+                ->status('live')
+                ->uri(':notempty:')
+                ->drafts(false)
+                ->provisionalDrafts(false)
+                ->where(
+                    static fn (Builder $query) => $query
+                        ->whereNull('entries.sectionId')
+                        ->orWhereNotIn('entries.sectionId', $sectionIds),
+                )
+                ->where(
+                    static fn (Builder $query) => $query
+                        ->whereNull('entries.fieldId')
+                        ->orWhereNotIn('entries.fieldId', $fieldIds),
+                );
 
-            if ($url !== null && $url !== '') {
-                $urls[] = $url;
+            foreach ($entries->lazyById(self::PageSize)->chunk(self::PageSize) as $page) {
+                foreach ($page as $entry) {
+                    $url = $entry->getUrl();
+
+                    if ($url !== null && $url !== '') {
+                        yield $url;
+                    }
+                }
+
+                // Hydrated entries hold reference cycles, so free each page before loading the next.
+                unset($page, $entry);
+                gc_collect_cycles();
             }
         }
-
-        return $urls;
     }
 
     /**

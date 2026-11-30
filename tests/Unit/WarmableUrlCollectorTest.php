@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 use CraftCms\Cms\Entry\Data\EntryType;
 use CraftCms\Cms\Entry\Elements\Entry;
+use CraftCms\Cms\Field\Matrix;
 use CraftCms\Cms\Section\Data\Section;
 use CraftCms\Cms\Section\Data\SectionSiteSettings;
 use CraftCms\Cms\Section\Enums\SectionType;
 use CraftCms\Cms\Site\Data\Site;
 use CraftCms\Cms\Support\Facades\Elements;
 use CraftCms\Cms\Support\Facades\EntryTypes;
+use CraftCms\Cms\Support\Facades\Fields;
 use CraftCms\Cms\Support\Facades\Sections;
 use CraftCms\Cms\Support\Facades\Sites;
 use Illuminate\Http\Request;
@@ -47,6 +49,55 @@ it('collects live entry URLs and configured same-site URLs', function () {
         ->toBe('page=2&q=hello%20world')
         ->and($collected['warnings'])
         ->toContain('Ignored external warm URL [https://external.test/ignored].');
+});
+
+it('skips entries whose section or Matrix field has no template on their site', function () {
+    $site = Sites::getPrimarySite();
+    $routed = createWarmableEntry();
+    $unrouted = createWarmableEntry(template: null);
+
+    $blockType = new EntryType([
+        'name' => 'Warm block',
+        'handle' => 'warmBlock',
+        'hasTitleField' => false,
+        'titleFormat' => '{id}',
+    ]);
+    expect(EntryTypes::saveEntryType($blockType))->toBeTrue();
+
+    $blockUrls = [];
+
+    foreach (['routedBlocks' => 'news/_entry', 'unroutedBlocks' => null] as $handle => $template) {
+        $field = new Matrix([
+            'name' => $handle,
+            'handle' => $handle,
+            'siteSettings' => [
+                $site->uid => array_filter(['uriFormat' => "{$handle}/{slug}", 'template' => $template]),
+            ],
+        ]);
+        $field->setEntryTypes([$blockType]);
+        expect(Fields::saveField($field))->toBeTrue();
+
+        $block = new Entry([
+            'fieldId' => $field->id,
+            'ownerId' => $routed->id,
+            'primaryOwnerId' => $routed->id,
+            'siteId' => $site->id,
+            'slug' => "{$handle}-block",
+        ]);
+        $block->setTypeId($blockType->id);
+        expect(Elements::saveElement($block, false))->toBeTrue();
+        Elements::updateElementSlugAndUri($block, false, false, false);
+
+        $blockUrls[$handle] = Entry::find()->id($block->id)->siteId($site->id)->one()->getUrl();
+    }
+
+    $urls = collect(app(WarmableUrlCollector::class)->collect()['urls'])->map->url->all();
+
+    expect($unrouted->getUrl())
+        ->not->toBeNull()->and($blockUrls['unroutedBlocks'])
+        ->not->toBeNull()->and($urls)->toContain($routed->getUrl(), $blockUrls['routedBlocks'])->and($urls)
+        ->not->toContain($unrouted->getUrl())->and($urls)
+        ->not->toContain($blockUrls['unroutedBlocks']);
 });
 
 it('filters collected URLs by patterns and uncached state', function () {
@@ -164,7 +215,7 @@ function createWarmableSite(string $baseUrl, bool $enabled = true): Site
     return $site;
 }
 
-function createWarmableEntry(): Entry
+function createWarmableEntry(?string $template = 'news/_entry'): Entry
 {
     $suffix = Str::lower(Str::random(8));
     $site = Sites::getPrimarySite();
@@ -187,8 +238,8 @@ function createWarmableEntry(): Entry
         new SectionSiteSettings([
             'siteId' => $site->id,
             'hasUrls' => true,
-            'uriFormat' => 'news/{slug}',
-            'template' => 'news/_entry',
+            'uriFormat' => "news-{$suffix}/{slug}",
+            'template' => $template,
         ]),
     ]);
     $section->setEntryTypes([$entryType]);
