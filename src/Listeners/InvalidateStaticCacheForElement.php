@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Rias\CraftStaticCache\Listeners;
 
-use CraftCms\Cms\Element\Events\ElementCachesInvalidated;
+use CraftCms\Cms\Cache\Events\CacheTagsInvalidated;
 use CraftCms\Cms\Entry\Elements\Entry;
 use Rias\CraftStaticCache\Invalidator;
 
@@ -14,7 +14,7 @@ readonly class InvalidateStaticCacheForElement
         private Invalidator $invalidator,
     ) {}
 
-    public function handle(ElementCachesInvalidated $event): void
+    public function handle(CacheTagsInvalidated $event): void
     {
         $this->invalidator->clearRules('all');
 

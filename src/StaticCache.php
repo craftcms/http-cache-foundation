@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Rias\CraftStaticCache;
 
-use CraftCms\Cms\Element\Events\ElementCachesInvalidated;
+use CraftCms\Cms\Cache\Events\CacheTagsInvalidated;
 use CraftCms\Cms\Http\Middleware\HandleTemplateRequest;
 use CraftCms\Cms\Plugin\Plugin;
 use CraftCms\HttpCache\Facades\HttpCache;
@@ -75,7 +75,7 @@ class StaticCache extends Plugin
         $this->registerHttpCacheClient();
         $this->registerAboutCommandInformation();
 
-        Event::listen(ElementCachesInvalidated::class, InvalidateStaticCacheForElement::class);
+        Event::listen(CacheTagsInvalidated::class, InvalidateStaticCacheForElement::class);
     }
 
     protected function getCacheOptions(): array

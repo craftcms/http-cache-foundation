@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
+use CraftCms\Cms\Support\Facades\CacheDependencies;
 use CraftCms\Cms\Support\Facades\CacheTags;
-use CraftCms\Cms\Support\Facades\ElementCaches;
 use CraftCms\HttpCache\Facades\HttpCache;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
@@ -93,9 +93,9 @@ it('expires at the collected Craft deadline without publishing a timeless file',
     $expiring = false;
     Route::middleware('craft.web')->get('response-expiry', function () use (&$renders, &$expiring) {
         if ($expiring) {
-            ElementCaches::setCacheExpiryDate(now()->addSeconds(60));
-            ElementCaches::setCacheExpiryDate(now()->addSeconds(10));
-            ElementCaches::setCacheExpiryDate(now()->addSeconds(90));
+            CacheDependencies::addExpiryDate(now()->addSeconds(60));
+            CacheDependencies::addExpiryDate(now()->addSeconds(10));
+            CacheDependencies::addExpiryDate(now()->addSeconds(90));
         }
 
         return response('<html>version '.++$renders.'</html>', headers: ['Cache-Control' => 'public']);
@@ -147,7 +147,7 @@ it('does not cache a render invalidated before its dependencies are registered',
     $content = 'old content';
 
     Route::middleware('craft.web')->get('response-race', function () use (&$invalidate, &$content) {
-        ElementCaches::collectCacheTags(['response-race-entry']);
+        CacheTags::add(['response-race-entry']);
         $response = response('<html>'.$content.'</html>', headers: ['Cache-Control' => 'public']);
 
         if ($invalidate) {
@@ -169,7 +169,7 @@ it('does not cache a render invalidated before its dependencies are registered',
 
 it('stores the tags added through the response cache info', function () {
     Route::middleware('craft.web')->get('response-tagged', function () {
-        ElementCaches::collectCacheTags(['element::response-tagged']);
+        CacheTags::add(['element::response-tagged']);
         CacheTags::add(['from-php']);
 
         return response(

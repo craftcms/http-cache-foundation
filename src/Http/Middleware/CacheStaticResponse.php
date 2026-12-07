@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Rias\CraftStaticCache\Http\Middleware;
 
 use Closure;
-use CraftCms\Cms\Http\ResponseCacheInfo;
+use CraftCms\Cms\Http\ResponseDependencies;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Request;
@@ -26,7 +26,7 @@ readonly class CacheStaticResponse
         private CacheContextFactory $cacheContext,
         private StaticCacheStore $store,
         private CacheState $state,
-        private ResponseCacheInfo $cacheInfo,
+        private ResponseDependencies $dependencies,
     ) {}
 
     public function handle(Request $request, Closure $next): mixed
@@ -85,8 +85,8 @@ readonly class CacheStaticResponse
         $response = $next($request);
 
         if ($response instanceof Response && $this->profile->isResponseCacheable($request, $response)) {
-            $tags = array_values(array_unique(['static-cache', ...$this->cacheInfo->getTags()]));
-            $expiresAt = $this->cacheInfo->getExpiryDate()?->getTimestamp();
+            $tags = array_values(array_unique(['static-cache', ...$this->dependencies->getTags()]));
+            $expiresAt = $this->dependencies->getExpiryDate()?->getTimestamp();
             $ttl = $expiresAt !== null ? max(0, $expiresAt - now()->getTimestamp()) : null;
 
             try {
