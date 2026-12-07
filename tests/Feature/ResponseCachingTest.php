@@ -2,8 +2,7 @@
 
 declare(strict_types=1);
 
-use CraftCms\Cms\Support\Facades\CacheDependencies;
-use CraftCms\Cms\Support\Facades\CacheTags;
+use CraftCms\Cms\Cache\Caches;
 use CraftCms\HttpCache\Facades\HttpCache;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
@@ -93,9 +92,9 @@ it('expires at the collected Craft deadline without publishing a timeless file',
     $expiring = false;
     Route::middleware('craft.web')->get('response-expiry', function () use (&$renders, &$expiring) {
         if ($expiring) {
-            CacheDependencies::addExpiryDate(now()->addSeconds(60));
-            CacheDependencies::addExpiryDate(now()->addSeconds(10));
-            CacheDependencies::addExpiryDate(now()->addSeconds(90));
+            app(Caches::class)->addExpiryDate(now()->addSeconds(60));
+            app(Caches::class)->addExpiryDate(now()->addSeconds(10));
+            app(Caches::class)->addExpiryDate(now()->addSeconds(90));
         }
 
         return response('<html>version '.++$renders.'</html>', headers: ['Cache-Control' => 'public']);
@@ -147,7 +146,7 @@ it('does not cache a render invalidated before its dependencies are registered',
     $content = 'old content';
 
     Route::middleware('craft.web')->get('response-race', function () use (&$invalidate, &$content) {
-        CacheTags::add(['response-race-entry']);
+        app(Caches::class)->addTags(['response-race-entry']);
         $response = response('<html>'.$content.'</html>', headers: ['Cache-Control' => 'public']);
 
         if ($invalidate) {
@@ -169,12 +168,12 @@ it('does not cache a render invalidated before its dependencies are registered',
 
 it('stores the tags added through the response cache info', function () {
     Route::middleware('craft.web')->get('response-tagged', function () {
-        CacheTags::add(['element::response-tagged']);
-        CacheTags::add(['from-php']);
+        app(Caches::class)->addTags(['element::response-tagged']);
+        app(Caches::class)->addTags(['from-php']);
 
         return response(
             renderString(
-                "{% cache globally using key 'response-tagged' %}{% do CacheTags.add(['from-twig']) %}{% endcache %}<html>tagged</html>",
+                "{% cache globally using key 'response-tagged' %}{% do app('CraftCms\\\\Cms\\\\Cache\\\\Caches').addTags(['from-twig']) %}{% endcache %}<html>tagged</html>",
             ),
             headers: ['Cache-Control' => 'public'],
         );
@@ -197,7 +196,7 @@ it('stores the tags added through the response cache info', function () {
 it('purges entries through the static-cache HTTP cache client', function () {
     foreach (['nav', 'footer'] as $tag) {
         Route::middleware('craft.web')->get("response-{$tag}", function () use ($tag) {
-            CacheTags::add([$tag]);
+            app(Caches::class)->addTags([$tag]);
 
             return response("<html>{$tag}</html>", headers: ['Cache-Control' => 'public']);
         });
