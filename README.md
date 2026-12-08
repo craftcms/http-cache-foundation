@@ -5,7 +5,7 @@
 
 Full-page static HTML caching for Craft CMS 6.
 
-This package stores eligible HTML responses in Laravel's cache and can optionally publish the rendered HTML to disk. When disk publishing is enabled, your web server can serve cached pages directly before PHP boots.
+This package stores cacheable HTML responses in Laravel's cache and can optionally publish the rendered HTML to disk. When disk publishing is enabled, your web server can serve cached pages directly before PHP boots.
 
 ## Installation
 
@@ -254,7 +254,7 @@ Warm the cache before visitors hit uncached pages:
 php craft static-cache:warm
 ```
 
-The warm command makes real same-site `GET` requests, so normal Craft routing, middleware, response eligibility, replacers, tags, and optional static file publishing all still apply. It warms live Entry URLs across enabled sites, plus any extra URLs configured in `warming.urls`.
+The warm command makes real same-site `GET` requests, so normal Craft routing, middleware, the cacheability checks, replacers, tags, and optional static file publishing all still apply. It warms live Entry URLs across enabled sites, plus any extra URLs configured in `warming.urls`.
 
 ```php
 'warming' => [

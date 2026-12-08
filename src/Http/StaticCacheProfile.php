@@ -11,7 +11,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Caches anonymous HTML pages.
  *
- * Unlike Craft's `ResponseCacheability::isEligible()`, it stores public responses without a lifetime, which stay
+ * Unlike Craft's `ResponseCacheability::isCacheable()`, it stores public responses without a lifetime, which stay
  * cached until they're invalidated or an element they show expires. Responses that have already expired, such as ones
  * that link to transforms that haven't been generated yet, get a TTL of 0 and aren't stored.
  */
