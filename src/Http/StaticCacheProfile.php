@@ -4,29 +4,27 @@ declare(strict_types=1);
 
 namespace Rias\CraftStaticCache\Http;
 
-use CraftCms\HttpCache\DefaultCacheProfile;
 use Illuminate\Http\Request;
-use Override;
 use Rias\CraftStaticCache\Configuration;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Caches anonymous HTML pages.
  *
- * Unlike {@see DefaultCacheProfile}, it stores public responses without a lifetime, which stay cached until they're
- * invalidated or an element they show expires.
+ * Unlike Craft's `ResponseCacheability::isEligible()`, it stores public responses without a lifetime, which stay
+ * cached until they're invalidated or an element they show expires. Responses that have already expired, such as ones
+ * that link to transforms that haven't been generated yet, get a TTL of 0 and aren't stored.
  */
-class StaticCacheProfile extends DefaultCacheProfile
+class StaticCacheProfile
 {
     public function __construct(
         private readonly Configuration $config,
         private readonly RoutePatternMatcher $patterns,
     ) {}
 
-    #[Override]
     public function isRequestCacheable(Request $request): bool
     {
-        if (! parent::isRequestCacheable($request)) {
+        if (! $request->isMethodCacheable()) {
             return false;
         }
 
@@ -45,7 +43,6 @@ class StaticCacheProfile extends DefaultCacheProfile
         return ! $this->patterns->matchesAny($request->decodedPath(), $this->config->excludedUriParts());
     }
 
-    #[Override]
     public function isResponseCacheable(Request $request, Response $response): bool
     {
         if ($response->getStatusCode() !== 200) {
